@@ -10,6 +10,19 @@ import subprocess
 import time
 
 
+class DeviceBootloaderError(RuntimeError):
+    pass
+
+
+def check_bootloader_output(text):
+    if "waiting for download" in text.lower() or re.search(r"\bboot:0x[0-9a-fA-F]+\s*\(DOWNLOAD", text):
+        raise DeviceBootloaderError(
+            "Płytka jest w bootloaderze (DOWNLOAD), firmware jeszcze nie działa. "
+            "Zwolnij BOOT i naciśnij raz RESET/EN bez BOOT; następnie ponów konfigurację. "
+            "Jeśli nie ma RESET, odłącz i podłącz zasilanie bez przytrzymywania BOOT."
+        )
+
+
 def normalize_server_host(value):
     """Match firmware validation; keep DNS resolution on the device."""
     value = value.strip()
@@ -83,6 +96,7 @@ def main():
                     write_line()  # Read-only status query, safe if the first query preceded boot.
                     next_repeat = time.monotonic() + 1
                 text = ansi.sub("", port.read_until(b"\n", 4096).decode("utf-8", errors="replace"))
+                check_bootloader_output(text)
                 index = text.find("usb_config: CFG ")
                 if index < 0:
                     continue

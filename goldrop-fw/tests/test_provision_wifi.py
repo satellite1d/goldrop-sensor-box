@@ -106,6 +106,22 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("server save", device.commands)
         self.assertTrue(device.wifi and device.server)
 
+    def test_download_mode_is_reported_before_requesting_or_writing_credentials(self):
+        class Bootloader(SerialDevice):
+            def read_until(self, *_):
+                return b"rst:0x15 (USB_UART_CHIP_RESET),boot:0x5 (DOWNLOAD(USB/UART0/1))\r\n"
+        device = Bootloader()
+        self.assertEqual(self.run_installer(device), (1, 0))
+        self.assertEqual(device.commands, ["wifi status"])
+
+    def test_bootloader_detection_ignores_regular_download_logs(self):
+        for line in ["waiting for download", "rst:0x15,boot:0x5 (DOWNLOAD(USB/UART0/1))"]:
+            with self.assertRaises(installer.DeviceBootloaderError) as error:
+                installer.check_bootloader_output(line)
+            self.assertIn("RESET/EN", str(error.exception))
+        for line in ["ota: downloading firmware", "boot:0x8 (SPI_FAST_FLASH_BOOT)", "CFG STATUS state=online"]:
+            installer.check_bootloader_output(line)
+
     def test_status_and_old_firmware(self):
         self.assertEqual(self.run_installer(SerialDevice(), status=True), (0, 0))
         self.assertEqual(self.run_installer(SerialDevice(old_firmware=True)), (1, 0))

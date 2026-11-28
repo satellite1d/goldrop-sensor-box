@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Goldrop · Przygotowanie płytki</title><link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+  <header><span class="brand">GOLDROP</span><span class="local">Aplikacja lokalna · USB</span>
+    <h1>Nowa płytka, gotowa do pracy.</h1>
+    <p>Wgraj firmware, zapisz konfigurację i sprawdź pomiary na serwerze w jednym przebiegu.</p>
+  </header>
+  <div class="layout">
+    <form id="setup">
+      <fieldset id="inputs">
+        <section>
+          <h2>1. Płytka i sieć</h2>
+          <label for="port">Port USB</label><div class="row"><select id="port" name="port" required></select><button id="refresh" type="button" class="secondary">Odśwież</button></div>
+          <p class="hint">Zamknij device monitor. Po podłączeniu kolejnej płytki odśwież porty.</p>
+          <label for="name">Nazwa urządzenia <small>opcjonalnie</small></label><input id="name" name="name" maxlength="80" placeholder="np. Magazyn — regał 2" autocomplete="off">
+          <label for="ssid">Sieć Wi-Fi 2,4 GHz</label><input id="ssid" name="ssid" required maxlength="32" autocomplete="off">
+          <label for="password">Hasło Wi-Fi</label><input id="password" name="password" type="password" required minlength="8" maxlength="63" autocomplete="off">
+          <label class="check"><input id="external_sensor" name="external_sensor" type="checkbox">Wymagaj poprawnego odczytu czujnika zewnętrznego (DS18B20)</label>
+          <label class="check"><input id="flash" name="flash" type="checkbox" checked>Wgraj firmware przed konfiguracją</label>
+          <p class="hint">Odznacz wgrywanie, aby ponowić konfigurację lub test. Istniejące klucze pozostają zachowane.</p>
+        </section>
+        <section>
+          <h2>2. Serwer</h2>
+          <div class="columns"><div><label for="host">Adres odbiornika pomiarów</label><input id="host" name="host" value="r.limanowa.org" required></div><div><label for="tcp_port">Port TCP</label><input id="tcp_port" name="tcp_port" type="number" value="54321" min="1" max="65535" required></div></div>
+          <label for="ssh_host">Dostęp SSH</label><input id="ssh_host" name="ssh_host" value="rafal@r.limanowa.org" required autocomplete="off">
+          <p class="hint">Używa klucza SSH lub tunelu uruchomionego przez goldrop-client.sh. Usługi serwera muszą działać.</p>
+          <details><summary>Adresy zarządzania i aktualizacji</summary>
+            <label for="management_url">Adres bazowy zarządzania</label><input id="management_url" name="management_url" type="url" value="http://r.limanowa.org:8000" required>
+            <label for="ota_url">URL manifestu OTA</label><input id="ota_url" name="ota_url" type="url" value="http://r.limanowa.org:8000/manifest.json" required>
+            <p class="hint">Kanał stable, automatyczne sprawdzanie co 15 minut. Podpis sprawdzany dotychczasowym kluczem projektu.</p>
+          </details>
+        </section>
+        <div class="actions"><button id="start" type="submit">Przygotuj i sprawdź płytkę</button><button id="check" type="button" class="secondary">Sprawdź środowisko</button></div>
+      </fieldset>
+      <p class="hint">Hasło pozostaje tylko w pamięci tej sesji. Każda płytka otrzymuje własny klucz zarządzania; klucze zapisujemy w prywatnym rejestrze projektu i serwera.</p>
+    </form>
+    <aside aria-live="polite">
+      <section id="progress"><span id="badge" class="badge">OCZEKIWANIE</span><h2 id="stage">Podłącz płytkę i uzupełnij sieć</h2><p id="elapsed" class="hint"></p><p id="error" class="error" role="alert"></p><dl id="result"></dl><p id="next" hidden>Możesz odłączyć płytkę. Nazwę wyczyszczono dla następnego urządzenia; dane sieci pozostają w formularzu.</p></section>
+      <section><h2>Co sprawdzamy?</h2><ul><li>Firmware i klucz podpisów OTA</li><li>Świeży pomiar zapisany na serwerze</li><li>Czujnik wewnętrzny i opcjonalnie zewnętrzny</li><li>Trwały bufor i synchronizację UTC</li><li>Raport szyfrowanego zarządzania</li></ul><p class="hint">Raport zarządzania może wymagać około 1–2 minut. Sukces pojawi się dopiero po potwierdzeniu wszystkich testów.</p><a href="http://127.0.0.1:8080/" target="_blank" rel="noreferrer">Otwórz panel pomiarów ↗</a></section>
+    </aside>
+  </div>
+  <details id="log-panel" class="logs">
+    <summary>Przebieg operacji i log wgrywania</summary>
+    <div class="log-actions">
+      <button id="copy-logs" type="button" class="secondary">Skopiuj log</button>
+      <button id="follow-logs" type="button" class="secondary">Na koniec</button>
+      <span id="copy-status" class="hint" role="status"></span>
+    </div>
+    <pre id="logs" tabindex="0" aria-label="Log przygotowania płytki"></pre>
+  </details>
+</main>
+</body>
+</html>

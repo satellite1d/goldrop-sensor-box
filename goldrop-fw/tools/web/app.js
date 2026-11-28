@@ -31,9 +31,18 @@ async function getJson(path, signal) {
   if (!response.ok) throw new Error(response.status === 400 ? "Nieprawidłowy zakres lub filtr." : "Serwer chwilowo nie odpowiada. Ponawiam odczyt.");
   return response.json();
 }
+function deviceOnline(device, now) {
+  return Number.isFinite(device.last_seen_ms) && now - device.last_seen_ms < 45000;
+}
+function visibleDevices(devices, now) {
+  return $("device-filter").value === "online" ? devices.filter(device => deviceOnline(device, now)) : devices;
+}
 function showDevices(devices, now) {
   $("device-count").textContent = devices.length;
   $("no-devices").hidden = devices.length > 0;
+  $("no-devices").textContent = $("device-filter").value === "online" ?
+    "Brak urządzeń online. Wybierz „Wszystkie urządzenia”, aby zobaczyć pozostałe płytki." :
+    "Jeszcze nie ma urządzeń. Po pierwszym zapisanym pomiarze płytka pojawi się tutaj automatycznie.";
   const focus = document.activeElement?.dataset.device;
   const list = $("device-list");
   list.replaceChildren();
@@ -44,7 +53,7 @@ function showDevices(devices, now) {
     const name = document.createElement("span"); name.className = "device-name"; name.textContent = device.name || device.device_id;
     const identity = document.createElement("small"); identity.textContent = device.name ? device.device_id : "Goldrop · ESP32-C3";
     const status = document.createElement("span"); status.className = "device-state";
-    const dot = document.createElement("i"); dot.className = "state-dot" + (now - device.last_seen_ms < 45000 ? " online" : "");
+    const dot = document.createElement("i"); dot.className = "state-dot" + (deviceOnline(device, now) ? " online" : "");
     status.append(dot, document.createTextNode("Kontakt " + age(device.last_seen_ms, now)));
     button.append(name, identity, status);
     button.addEventListener("click", () => { state.device = device.device_id; $("name-form").hidden = true; resetPage(); refresh(); });
@@ -56,7 +65,8 @@ function showMetrics(device, now) {
   $("rename").disabled = !device || state.naming;
   $("device-name").textContent = device ? device.name || "Urządzenie " + device.device_id.slice(-5) : "Twoje pomiary";
   const status = device?.status || {};
-  $("device-detail").textContent = device ? `${device.device_id}${status.firmware_version ? " · firmware " + status.firmware_version : ""}${status.buffered != null ? " · w buforze: " + status.buffered : ""}` : "Oczekiwanie na pierwsze urządzenie";
+  $("device-detail").textContent = device ? `${device.device_id}${status.firmware_version ? " · firmware " + status.firmware_version : ""}${status.buffered != null ? " · w buforze: " + status.buffered : ""}` :
+    $("device-filter").value === "online" ? "Brak urządzeń online" : "Oczekiwanie na pierwsze urządzenie";
   $("sht").textContent = formatNumber(device?.temperature_sht_c);
   $("ds").textContent = formatNumber(device?.temperature_ds18_c);
   $("rh").textContent = formatNumber(device?.humidity_rh);
@@ -150,10 +160,25 @@ async function refresh(background = false) {
   try {
     const response = await getJson("/api/devices", controller.signal);
     if (generation !== state.generation) return;
-    if (!state.device && response.devices.length) state.device = response.devices[0].device_id;
+    const visible = visibleDevices(response.devices, response.server_time_ms);
+    if (!visible.some(device => device.device_id === state.device)) {
+      state.device = visible[0]?.device_id || null;
+      $("name-form").hidden = true;
+      resetPage();
+    }
     state.devices = response.devices;
-    showDevices(response.devices, response.server_time_ms);
+    showDevices(visible, response.server_time_ms);
     showMetrics(response.devices.find(d => d.device_id === state.device), response.server_time_ms);
+    if (!state.device) {
+      $("history").replaceChildren();
+      $("temperature-chart").replaceChildren(); $("humidity-chart").replaceChildren();
+      $("no-history").hidden = false;
+      $("page-info").textContent = "0 pomiarów";
+      $("next").disabled = true; $("previous").disabled = true;
+      for (const id of ["export", "export-range"]) { $(id).href = "#"; $(id).setAttribute("aria-disabled", "true"); }
+      $("chart-note").textContent = "Wybierz urządzenie, aby zobaczyć wykresy.";
+      $("history-note").textContent = "Widok odświeża się co 10 sekund.";
+    }
     if (state.device && !$("measurement-panel").hidden && !(background && state.before !== null)) {
       if (state.before === null) setRange(response.server_time_ms);
       const params = query();
@@ -208,6 +233,7 @@ $("name-form").addEventListener("submit", async event => {
 $("timezone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
 window.matchMedia("(max-width:720px)").addEventListener("change", () => refresh());
 $("refresh").addEventListener("click", () => refresh());
+$("device-filter").addEventListener("change", () => refresh());
 $("period").addEventListener("change", () => { $("custom-range").hidden = $("period").value !== "custom"; resetPage(); if ($("period").value !== "custom") refresh(); });
 $("apply-range").addEventListener("click", () => { resetPage(); refresh(); });
 $("next").addEventListener("click", () => { if (state.next !== null) { state.previous.push(state.before); state.before = state.next; refresh(); } });

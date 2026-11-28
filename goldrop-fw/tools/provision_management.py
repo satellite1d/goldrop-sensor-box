@@ -8,7 +8,7 @@ import time
 from urllib.parse import urlsplit
 from management_protocol import canonical_mac, key_id
 from management_registry import Registry
-from provision_wifi import normalize_server_host
+from provision_wifi import normalize_server_host, check_bootloader_output
 
 
 class UsbSession:
@@ -20,6 +20,9 @@ class UsbSession:
         self.port.open()
 
     def command(self, line, expected):
+        # A session can stay open while the firmware keeps logging. Consume old
+        # output before sending a command so an old CFG reply cannot satisfy it.
+        self.drain_output()
         data = (line + "\n").encode("utf-8")
         for offset in range(0, len(data), 16):
             self.port.write(data[offset:offset + 16])
@@ -27,6 +30,7 @@ class UsbSession:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", self.port.read_until(b"\n", 4096).decode(errors="replace"))
+            check_bootloader_output(text)
             match = re.search(r"usb_config: (CFG .*)", text)
             if not match:
                 continue
@@ -35,7 +39,24 @@ class UsbSession:
                 raise RuntimeError(reply)
             if reply.startswith(expected):
                 return reply
-        raise RuntimeError("Brak odpowiedzi USB; zamknij device monitor i sprawdz firmware/port")
+        operation = " ".join(line.split(" ", 2)[:2])
+        raise RuntimeError("Brak odpowiedzi USB na " + operation + "; zamknij device monitor i sprawdz firmware/port")
+
+    def drain_output(self):
+        # Bound the amount of work even if a faulty device writes continuously.
+        remaining = 65536
+        tail = ""
+        while remaining:
+            waiting = self.port.in_waiting
+            if not waiting:
+                break
+            data = self.port.read(min(waiting, remaining))
+            received = len(data)
+            if not received:
+                break
+            check_bootloader_output(tail + data.decode("utf-8", errors="replace"))
+            tail = (tail + data.decode("utf-8", errors="replace"))[-256:]
+            remaining -= received
 
     def close(self):
         self.port.close()

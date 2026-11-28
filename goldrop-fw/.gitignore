@@ -12,6 +12,10 @@ __pycache__/
 /secrets/
 /config/ota_public_key.pem
 
+# Local Wi-Fi automation scripts may contain credentials.
+/wifi_auto.py
+/wifi_script.sh
+
 # Local Python environments, caches and secrets
 .venv/
 venv/

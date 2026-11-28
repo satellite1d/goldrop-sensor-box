@@ -17,6 +17,9 @@
     <aside class="sidebar" aria-label="Urządzenia">
       <div class="sidebar-title"><h2>Urządzenia</h2><span id="device-count" class="count">0</span></div>
       <p class="hint">Wybierz płytkę, aby zobaczyć jej pomiary.</p>
+      <label class="device-filter" for="device-filter">Pokaż
+        <select id="device-filter"><option value="all">Wszystkie urządzenia</option><option value="online">Tylko online</option></select>
+      </label>
       <div id="device-list" class="device-list"></div>
       <p id="no-devices" class="empty-note" hidden>Jeszcze nie ma urządzeń. Po pierwszym zapisanym pomiarze płytka pojawi się tutaj automatycznie.</p>
       <div class="sidebar-foot">Czasy wyświetlane lokalnie<br><strong id="timezone">—</strong></div>

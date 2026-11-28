@@ -47,6 +47,10 @@ pio device monitor --port PORT --baud 115200
 
 Zastąp `PORT` portem swojej płytki. Konfiguracja `goldrop` dotyczy własnej PCB z natywnym USB.
 
+Jeżeli po wgraniu pojawia się `DOWNLOAD` / `waiting for download`, zwolnij BOOT
+i naciśnij raz RESET/EN bez BOOT (lub odłącz i podłącz zasilanie). Płytka musi
+uruchomić aplikację z flash, zanim odpowie na konfigurację Wi-Fi przez USB.
+
 ### ESP-IDF
 
 Aktywuj zainstalowane ESP-IDF **6.1** w swoim terminalu:
@@ -61,6 +65,9 @@ Wyniki kompilacji trafiają do `.pio/build/goldrop/` lub `build/idf/`.
 
 ## Konfiguracja USB
 
+Do przygotowania kolejnych płytek służy lokalna aplikacja opisana poniżej.
+Konfiguratory terminalowe pozostają dostępne do ręcznej konfiguracji i diagnostyki.
+
 Przygotuj środowisko narzędzi Python 3.10+:
 
 ```sh
@@ -72,6 +79,66 @@ python3 -m venv .venv
 Zamknij monitor portu przed uruchomieniem konfiguratora. Narzędzie pyta o SSID,
 hasło oraz nazwę DNS/IPv4 i port odbiornika. Ustawienia są zapisywane w NVS.
 Rejestrację kanału zarządzania obsługuje `tools/provision_management.py --help`.
+
+## Przygotowanie nowych płytek
+
+Aplikacja działa lokalnie na Linux w przeglądarce. Wymaga PlatformIO, Python 3.10+,
+zależności `tools/requirements-management.txt` oraz dotychczasowego klucza publicznego
+`config/ota_public_key.pem`. Nie generuje ani nie wymienia klucza podpisującego OTA.
+
+Przed pierwszym uruchomieniem przygotuj venv według sekcji wyżej. Następnie
+uruchom środowisko serwera i tunel SSH, korzystając z dotychczasowego logowania:
+
+```sh
+./tools/goldrop-client.sh start --host USER@SERVER
+./tools/goldrop-flash.sh
+```
+
+Otworzy się lokalny formularz pod adresem `http://127.0.0.1:8765/` z jednorazowym
+tokenem w pełnym adresie wypisanym w terminalu. Po przeładowaniu strony otwórz
+ponownie ten pełny adres. Alternatywnie użyj `--port 8766` lub `--no-browser`.
+Proces aplikacji musi działać podczas przygotowywania płytek.
+
+1. Podłącz płytkę Goldrop v1.0 przez USB, zamknij device monitor i wybierz port.
+2. Podaj SSID i hasło Wi-Fi 2,4 GHz, adres/port TCP, adres SSH oraz opcjonalną nazwę.
+   Domyślne adresy dotyczą istniejącego środowiska; można je zmienić w formularzu.
+3. W rozwijanych ustawieniach sprawdź URL manifestu OTA i bazowy URL zarządzania.
+   Serwer musi udostępniać poprawnie podpisany manifest dla kanału `stable`.
+4. Zaznacz wymaganie DS18B20, jeśli czujnik zewnętrzny jest zamontowany.
+5. Wybierz „Przygotuj i sprawdź płytkę”. „Sprawdź środowisko” kontroluje dostępność
+   portu, usług serwera i podpis manifestu bez zapisywania ustawień na płytce.
+6. Poczekaj na „Gotowe”. Podłącz następną płytkę, odśwież porty i ponów operację.
+   Dane sieci pozostają w formularzu, nazwa urządzenia jest czyszczona.
+
+Pierwszy przebieg buduje firmware. Kolejne korzystają z tych samych obrazów bez
+kompilacji, o ile źródła, konfiguracja, klucz publiczny i pliki do flashowania
+nie zmieniły się. Wgrywany jest komplet: bootloader, partycje, dane OTA i aplikacja.
+Port po resecie jest odnajdywany po numerze seryjnym USB, jeśli urządzenie go podaje.
+
+Aplikacja zapisuje Wi-Fi, TCP, OTA (`stable`, 900 s) i klucz zarządzania do NVS.
+Klucz każdej płytki zachowuje w `secrets/management/devices.sqlite`, a przez SSH
+importuje tylko rejestrację tej płytki do istniejącej bazy serwera. Nie zastępuje
+całego rejestru. Plik tymczasowy importu ma uprawnienia `600` i jest usuwany.
+Hasło Wi-Fi i klucz zarządzania nie trafiają do argumentów procesów ani logu aplikacji.
+Hasło pozostaje w pamięci formularza do zamknięcia strony.
+
+„Gotowe” wymaga świeżego pomiaru zapisanego przez odbiornik, poprawnych odczytów
+SHT45 (i DS18B20, jeśli wymagany), bufora flash, synchronizacji UTC oraz świeżego
+raportu zarządzania z właściwym kluczem i wersją firmware. Raport może wymagać
+około 1–2 minut. Automatyczne OTA zostaje włączone po zakończeniu tego testu;
+test nie instaluje kolejnej wersji firmware.
+
+Po nieudanej konfiguracji można odznaczyć wgrywanie firmware i ponowić operację.
+Klucz powstały podczas niepełnego przebiegu jest ponownie używany. Płytka już
+zarejestrowana z obcym kluczem wymaga przywrócenia właściwego lokalnego rejestru;
+aplikacja nie obraca kluczy i nie wykonuje `erase_flash`.
+
+Automatyczny import zakłada standardową instalację serwera w `~/goldrop-management`
+(venv w `venv/`), bazy w `~/goldrop-private` i panel na lokalnym porcie `8080`.
+SSH korzysta z kluczy/agenta albo aktywnego tunelu `goldrop-client.sh` dla tego samego
+adresu SSH i domyślnych portów. Parametry połączenia SSH, np. inny port, ustawiaj
+w `~/.ssh/config`. Przy problemie z dostępem uruchom ponownie polecenie klienta
+w terminalu. Aplikacja nie prosi w przeglądarce o hasło SSH.
 
 ## Serwer i panel
 
@@ -196,8 +263,10 @@ ctest --test-dir build/host --output-on-failure
 ```
 
 Testy obejmują czujniki, bufory, konfigurację, czas, DNS, TCP/ACK, OTA oraz backend.
-Testy przeglądarki w `tests/test_measurement_browser.py` i `tests/test_fleet_browser.py`
-wymagają Playwright i Chromium. Testy hostowe nie zastępują prób na fizycznym sprzęcie.
+Testy przeglądarki w `tests/test_measurement_browser.py`, `tests/test_fleet_browser.py`
+i `tests/test_flash_browser.py` wymagają Playwright i Chromium. Test aplikacji
+flashującej używa fikcyjnej płytki i nie wykonuje połączeń SSH. Testy hostowe
+nie zastępują prób na fizycznym sprzęcie.
 
 ## Ograniczenia prototypu
 
